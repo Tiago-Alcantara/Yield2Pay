@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Yield2Pay",
-  description: "Aprenda o básico de criptomoeda. Conteúdo educativo, sem produto de investimento nesta versão.",
+  description: "O rendimento do seu próprio dinheiro paga suas assinaturas. O principal continua seu.",
 };
 
 export default function RootLayout({

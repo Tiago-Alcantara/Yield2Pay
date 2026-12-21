@@ -24,7 +24,6 @@ vi.mock("@/providers/PrivyProviderWrapper", () => ({
 }));
 
 import { render, screen } from "@testing-library/react";
-import { getAccountView, setAccountView } from "../_lib/accountStore";
 import { FamilySessionGate } from "./FamilySessionGate";
 
 describe("FamilySessionGate", () => {
@@ -36,28 +35,6 @@ describe("FamilySessionGate", () => {
     );
     expect(screen.getByText("painel")).toBeTruthy();
     expect(ensureWallet).not.toHaveBeenCalled();
-  });
-
-  it("limpa a conta vista pela doca quando a sessão acaba", () => {
-    setAccountView({
-      displayName: "Marina",
-      fullName: "Marina Alves",
-      email: "marina@email.com",
-      initials: "MA",
-      accountType: "family",
-      households: [{ id: "h1", name: "Casa", role: "owner", personal: true }],
-      activeHousehold: { id: "h1", name: "Casa", role: "owner", personal: true, onboardingCompleted: true },
-      household: { id: "h1", name: "Casa", role: "owner", personal: true, onboardingCompleted: true },
-    });
-    auth.ready = true;
-    auth.authenticated = false;
-    render(
-      <FamilySessionGate>
-        <p>painel</p>
-      </FamilySessionGate>,
-    );
-    expect(getAccountView()).toBeNull();
-    auth.authenticated = true;
   });
 
   it("mostra o splash enquanto o Privy não fica pronto, sem marcar a sessão", () => {

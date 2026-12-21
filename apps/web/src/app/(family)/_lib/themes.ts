@@ -194,13 +194,10 @@ export function isThemeId(value: string | null | undefined): value is string {
 /** Telas logadas da família. A landing /, /b2b e /login ficam de fora. */
 export const FAMILY_THEME_ROUTES = [
   'dashboard',
-  'aprender',
-  'conceitos',
   'configuracoes',
-  'conta',
   'deposito',
   'saque',
-  'onboarding',
+  'destino',
 ] as const;
 
 const FAMILY_THEME_PATH_SOURCE = `\\/(${FAMILY_THEME_ROUTES.join('|')})(\\/|$)`;
