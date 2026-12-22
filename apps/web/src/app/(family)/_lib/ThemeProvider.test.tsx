@@ -101,7 +101,7 @@ describe('script anti-flash', () => {
   it('ignora valor inválido ou malicioso e cai no tema padrão, sem injetar', () => {
     for (const payload of PAYLOADS) {
       localStorage.setItem(THEME_STORAGE_KEY, payload);
-      runThemeBootScript('/aprender');
+      runThemeBootScript('/dashboard');
       const theme = themeAttr();
       expect(theme === null || theme === DEFAULT_THEME).toBe(true);
       expect(theme).not.toBe(payload);
@@ -134,7 +134,7 @@ describe('script anti-flash', () => {
 
   it('aplica só nas telas logadas da família', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'oled');
-    for (const pathname of ['/dashboard', '/aprender', '/conta', '/configuracoes', '/conceitos', '/deposito', '/saque', '/onboarding']) {
+    for (const pathname of ['/dashboard', '/configuracoes', '/deposito', '/saque', '/destino']) {
       runThemeBootScript(pathname);
       expect(themeAttr()).toBe('oled');
       expect(isFamilyThemePath(pathname)).toBe(true);

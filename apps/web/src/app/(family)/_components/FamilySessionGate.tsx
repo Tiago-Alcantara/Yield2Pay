@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { usePrivy } from '@privy-io/react-auth';
 import { isPrivyConfigured } from '@/providers/PrivyProviderWrapper';
-import { setAccountView } from '../_lib/accountStore';
 import { AppSplash, resetAppSplash } from './loading/AppSplash';
 
 /** A landing em / fica pública. O restante da família pede sessão. */
@@ -27,7 +26,6 @@ function ConfiguredFamilySessionGate({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (isPublic || !ready || authenticated) return;
-    setAccountView(null);
     resetAppSplash();
     router.replace(`/login?next=${encodeURIComponent(pathname || '/dashboard')}`);
   }, [isPublic, ready, authenticated, router, pathname]);

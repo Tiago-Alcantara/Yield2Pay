@@ -12,14 +12,11 @@ export class DepositController {
 
   @Post('build')
   build(@Req() req: AuthenticatedRequest, @Body() body: { amount: string }) {
-    return this.depositService.build(
-      req.companyId,
-      parseBaseUnits(body.amount),
-    );
+    return this.depositService.build(req.userId, parseBaseUnits(body.amount));
   }
 
   @Post('submit')
   submit(@Req() req: AuthenticatedRequest, @Body() body: SubmitTxDto) {
-    return this.depositService.submit(req.companyId, body);
+    return this.depositService.submit(req.userId, body);
   }
 }

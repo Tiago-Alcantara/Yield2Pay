@@ -12,14 +12,11 @@ export class WithdrawController {
 
   @Post('build')
   build(@Req() req: AuthenticatedRequest, @Body() body: { amount: string }) {
-    return this.withdrawService.build(
-      req.companyId,
-      parseBaseUnits(body.amount),
-    );
+    return this.withdrawService.build(req.userId, parseBaseUnits(body.amount));
   }
 
   @Post('submit')
   submit(@Req() req: AuthenticatedRequest, @Body() body: SubmitTxDto) {
-    return this.withdrawService.submit(req.companyId, body);
+    return this.withdrawService.submit(req.userId, body);
   }
 }

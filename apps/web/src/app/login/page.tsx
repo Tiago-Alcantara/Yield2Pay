@@ -14,6 +14,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePrivy, useLoginWithOAuth } from '@privy-io/react-auth';
+import { isPrivyConfigured } from '@/providers/PrivyProviderWrapper';
 import { useIsMobile } from '@/lib/useIsMobile';
 
 // ── Dictionary ────────────────────────────────────────────────────────────────
@@ -282,10 +283,23 @@ function LoginScreen() {
   );
 }
 
+/**
+ * Sem um app id da Privy (demo local com dados de exemplo) não há login:
+ * segue direto para a tela pedida em vez de quebrar no usePrivy.
+ */
+function LocalDemoRedirect() {
+  const router = useRouter();
+  const next = safeNext(useSearchParams().get('next'));
+  useEffect(() => {
+    router.replace(next);
+  }, [router, next]);
+  return null;
+}
+
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
-      <LoginScreen />
+      {isPrivyConfigured ? <LoginScreen /> : <LocalDemoRedirect />}
     </Suspense>
   );
 }

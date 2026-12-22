@@ -15,20 +15,14 @@ export class LedgerController {
   @Get()
   async dashboard(@Req() req: AuthenticatedRequest): Promise<SpendableView> {
     const [s, apyPercent] = await Promise.all([
-      this.ledger.computeSpendable(req.companyId),
+      this.ledger.computeSpendable(req.userId),
       this.vault.getApyPercent(),
     ]);
-    // Depende do spendable atual → roda após computeSpendable.
-    const returnsChangePercent = await this.ledger.getReturnsChangePercent(
-      req.companyId,
-      s.spendable,
-    );
     return {
       vaultValue: s.vaultValue.toString(),
       principal: s.principal.toString(),
       spendable: s.spendable.toString(),
       apyPercent,
-      returnsChangePercent,
     };
   }
 }
