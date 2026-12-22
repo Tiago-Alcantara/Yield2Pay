@@ -29,7 +29,7 @@ async function bootstrap() {
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   // CORS: origens de CORS_ORIGIN e allowedHeaders explícito (Authorization,
-  // Content-Type, privy-id-token, X-Household-Id). Regra em config/env.ts.
+  // Content-Type). Regra em config/env.ts.
   app.enableCors(corsOptionsFor(process.env));
   const config = app.get<Env>(APP_CONFIG);
   // Todo erro sai daqui no mesmo formato (ApiErrorPayload) que as telas de erro

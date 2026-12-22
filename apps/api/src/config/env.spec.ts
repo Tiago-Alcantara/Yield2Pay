@@ -1,16 +1,11 @@
 /**
  * Módulo: env
  * Criado em: 2026-06-24
- * Última atualização: 2026-11-01
+ * Última atualização: 2026-12-22
  * Intuito: O ambiente sobe só com as chaves certas e o padrão de desenvolvimento.
- * Sequência: parses a valid env; rejects an invalid network; rejects missing required keys; defaults the app env to development; turns the local session on only when asked; parses an explicit app env; rejects an unknown app env; a sessão local só vale com APP_ENV development ou test; CORS libera os headers da API; sem CORS_ORIGIN e sem APP_ENV o CORS só libera o localhost.
+ * Sequência: parses a valid env; rejects an invalid network; rejects missing required keys; defaults the app env to development; parses an explicit app env; rejects an unknown app env; CORS libera os headers da API; sem CORS_ORIGIN e sem APP_ENV o CORS só libera o localhost; sobe sem as chaves do cofre.
  */
-import {
-  CORS_DEV_ORIGINS,
-  corsOptionsFor,
-  loadEnv,
-  LOCAL_SESSION_NOT_ALLOWED_MESSAGE,
-} from './env';
+import { CORS_DEV_ORIGINS, corsOptionsFor, loadEnv } from './env';
 
 const base = {
   DATABASE_URL: 'postgres://x',
@@ -45,18 +40,6 @@ describe('env', () => {
 
   it('defaults the app env to development', () => {
     expect(loadEnv(base).appEnv).toBe('development');
-    expect(loadEnv(base).localSession).toBe(false);
-  });
-
-  it('turns the local session on only when asked', () => {
-    expect(
-      loadEnv({ ...base, APP_ENV: 'development', DEV_LOCAL_SESSION: 'true' })
-        .localSession,
-    ).toBe(true);
-    expect(
-      loadEnv({ ...base, APP_ENV: 'development', DEV_LOCAL_SESSION: 'false' })
-        .localSession,
-    ).toBe(false);
   });
 
   it('parses an explicit app env', () => {
@@ -70,63 +53,9 @@ describe('env', () => {
     expect(() => loadEnv({ ...base, APP_ENV: 'homolog' })).toThrow();
   });
 
-  it.each(['development', 'test'])(
-    'aceita DEV_LOCAL_SESSION=true com APP_ENV=%s',
-    (appEnv) => {
-      const env = loadEnv({
-        ...base,
-        APP_ENV: appEnv,
-        DEV_LOCAL_SESSION: 'true',
-      });
-      expect(env.localSession).toBe(true);
-      expect(env.appEnv).toBe(appEnv);
-    },
-  );
-
-  it.each([
-    ['production', { APP_ENV: 'production' }],
-    ['staging', { APP_ENV: 'staging' }],
-    ['prod', { APP_ENV: 'prod' }],
-    ['homolog', { APP_ENV: 'homolog' }],
-    ['DEVELOPMENT', { APP_ENV: 'DEVELOPMENT' }],
-    ['vazio', { APP_ENV: '' }],
-    ['ausente', {}],
-    ['ausente com NODE_ENV=production', { NODE_ENV: 'production' }],
-  ])(
-    'recusa DEV_LOCAL_SESSION=true com APP_ENV %s, sem imprimir valores',
-    (_label, extra) => {
-      let message = '';
-      try {
-        loadEnv({
-          ...base,
-          ...extra,
-          PRIVY_APP_SECRET: 'segredo-ficticio',
-          DEV_LOCAL_SESSION: 'true',
-        });
-      } catch (error) {
-        message = (error as Error).message;
-      }
-      expect(message).toBe(LOCAL_SESSION_NOT_ALLOWED_MESSAGE);
-      expect(message).not.toContain(base.DATABASE_URL);
-      expect(message).not.toContain('segredo-ficticio');
-    },
-  );
-
-  it('produção com a sessão local desligada sobe normalmente', () => {
-    expect(
-      loadEnv({ ...base, APP_ENV: 'production', DEV_LOCAL_SESSION: 'false' })
-        .localSession,
-    ).toBe(false);
-  });
-
-  it('CORS libera Authorization, Content-Type, privy-id-token e X-Household-Id', () => {
+  it('CORS libera Authorization e Content-Type', () => {
     const options = corsOptionsFor({ APP_ENV: 'production' });
-    expect(options.allowedHeaders).toEqual([
-      'Authorization',
-      'Content-Type',
-      'privy-id-token',
-      'X-Household-Id',
-    ]);
+    expect(options.allowedHeaders).toEqual(['Authorization', 'Content-Type']);
     expect(options.origin).toEqual([
       'https://yield2pay.com',
       'https://www.yield2pay.com',
@@ -156,7 +85,7 @@ describe('env', () => {
     },
   );
 
-  it('sobe sem as chaves do cofre quando o produto financeiro está desligado', () => {
+  it('sobe sem as chaves do cofre, com rede testnet por padrão', () => {
     const {
       DEFINDEX_API_KEY,
       DEFINDEX_BASE_URL,
@@ -168,18 +97,7 @@ describe('env', () => {
       ...rest
     } = base;
     const env = loadEnv(rest);
-    expect(env.financialProductEnabled).toBe(false);
+    expect(env.stellarNetwork).toBe('testnet');
     expect(env.vaultAddress).toBe('');
-  });
-
-  it('exige as chaves do cofre quando o produto financeiro está ligado', () => {
-    const { VAULT_ADDRESS, ...rest } = base;
-    expect(() =>
-      loadEnv({ ...rest, FINANCIAL_PRODUCT_ENABLED: 'true' }),
-    ).toThrow();
-    expect(
-      loadEnv({ ...base, FINANCIAL_PRODUCT_ENABLED: 'true' })
-        .financialProductEnabled,
-    ).toBe(true);
   });
 });

@@ -1,13 +1,11 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import { z } from 'zod';
-import { HOUSEHOLD_ID_HEADER, type AppEnv } from '@yield2pay/shared';
-import { isFinancialProductEnabled } from './financial-product';
+import type { AppEnv } from '@yield2pay/shared';
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   PRIVY_APP_ID: z.string().min(1),
   PRIVY_APP_SECRET: z.string().min(1),
-  FINANCIAL_PRODUCT_ENABLED: z.enum(['true', 'false']).default('false'),
   PORT: z.coerce.number().int().positive().default(3000),
   // Ambiente lógico da aplicação. Governa o quanto o erro expõe: só fora de
   // 'production' a resposta de erro carrega technicalDetails (endpoint,
@@ -16,31 +14,15 @@ const schema = z.object({
   APP_ENV: z
     .enum(['production', 'staging', 'development', 'test'])
     .default('development'),
-  // Sessão fixa do painel local, sem Privy. Só vale com APP_ENV development ou test.
-  DEV_LOCAL_SESSION: z.enum(['true', 'false']).default('false'),
-  DEMO_YIELD_BPS: z.coerce.number().int().nonnegative().default(0),
-  DEMO_RETURNS_CHANGE_PERCENT: z.string().default('3.2'),
-  // Etherfuse on/off-ramp integration. Ausente = mock mode automático.
-  ETHERFUSE_API_KEY: z.string().optional(),
-  ETHERFUSE_BASE_URL: z
-    .string()
-    .url()
-    .default('https://api.sand.etherfuse.com'),
-  // Override do customerId/org (default: 3º segmento da API key).
-  ETHERFUSE_CUSTOMER_ID: z.string().optional(),
-  // Moeda fiat do ramp: BRL (Pix) ou MXN (SPEI). Default BRL.
-  ETHERFUSE_FIAT_CURRENCY: z.enum(['BRL', 'MXN']).default('BRL'),
-});
-
-/** Chaves do cofre. Obrigatórias só com FINANCIAL_PRODUCT_ENABLED=true. */
-const financialSchema = z.object({
-  DEFINDEX_API_KEY: z.string().min(1),
-  DEFINDEX_BASE_URL: z.string().url(),
-  VAULT_ADDRESS: z.string().min(1),
-  USDC_ADDRESS: z.string().min(1),
-  STELLAR_NETWORK: z.enum(['testnet', 'public']),
-  SOROBAN_RPC_URL: z.string().url(),
-  FEE_SPONSOR_SECRET_KEY: z.string().min(1),
+  // Cofre e rede. Opcionais para a API subir em CI e testes sem chave; as
+  // rotas de depósito e saque falham com erro claro se faltar alguma.
+  DEFINDEX_API_KEY: z.string().optional(),
+  DEFINDEX_BASE_URL: z.string().url().optional(),
+  VAULT_ADDRESS: z.string().optional(),
+  USDC_ADDRESS: z.string().optional(),
+  STELLAR_NETWORK: z.enum(['testnet', 'public']).default('testnet'),
+  SOROBAN_RPC_URL: z.string().url().optional(),
+  FEE_SPONSOR_SECRET_KEY: z.string().optional(),
 });
 
 export type Env = {
@@ -56,68 +38,29 @@ export type Env = {
   feeSponsorSecretKey: string;
   port: number;
   appEnv: AppEnv;
-  localSession: boolean;
-  demoYieldBps: number;
-  demoReturnsChangePercent: string;
-  etherfuseApiKey: string | undefined;
-  etherfuseBaseUrl: string;
-  etherfuseCustomerId: string | undefined;
-  etherfuseFiatCurrency: 'BRL' | 'MXN';
-  financialProductEnabled: boolean;
 };
 
-/** A sessão fixa sem Privy só sobe em dev e teste. A mensagem não traz valores. */
-export const LOCAL_SESSION_NOT_ALLOWED_MESSAGE =
-  'DEV_LOCAL_SESSION=true só é permitido com APP_ENV=development ou APP_ENV=test';
-
-/** Lista fechada: qualquer outro APP_ENV, inclusive ausente, recusa a sessão fixa. */
-export function isLocalSessionAllowed(appEnv: string | undefined): boolean {
-  return appEnv === 'development' || appEnv === 'test';
-}
-
 export function loadEnv(raw: Record<string, string | undefined>): Env {
-  // Lê o valor cru: depois do parse, APP_ENV ausente já virou 'development'.
-  if (raw.DEV_LOCAL_SESSION === 'true' && !isLocalSessionAllowed(raw.APP_ENV)) {
-    throw new Error(LOCAL_SESSION_NOT_ALLOWED_MESSAGE);
-  }
   const parsed = schema.parse(raw);
-  const financialProductEnabled = isFinancialProductEnabled({
-    FINANCIAL_PRODUCT_ENABLED: parsed.FINANCIAL_PRODUCT_ENABLED,
-  });
-  const financial = (
-    financialProductEnabled ? financialSchema : financialSchema.partial()
-  ).parse(raw);
   return {
     databaseUrl: parsed.DATABASE_URL,
     privyAppId: parsed.PRIVY_APP_ID,
     privyAppSecret: parsed.PRIVY_APP_SECRET,
-    defindexApiKey: financial.DEFINDEX_API_KEY ?? '',
-    defindexBaseUrl: financial.DEFINDEX_BASE_URL ?? 'http://127.0.0.1',
-    vaultAddress: financial.VAULT_ADDRESS ?? '',
-    usdcAddress: financial.USDC_ADDRESS ?? '',
-    stellarNetwork: financial.STELLAR_NETWORK ?? 'testnet',
-    sorobanRpcUrl: financial.SOROBAN_RPC_URL ?? 'http://127.0.0.1',
-    feeSponsorSecretKey: financial.FEE_SPONSOR_SECRET_KEY ?? '',
+    defindexApiKey: parsed.DEFINDEX_API_KEY ?? '',
+    defindexBaseUrl: parsed.DEFINDEX_BASE_URL ?? 'https://api.defindex.io',
+    vaultAddress: parsed.VAULT_ADDRESS ?? '',
+    usdcAddress: parsed.USDC_ADDRESS ?? '',
+    stellarNetwork: parsed.STELLAR_NETWORK,
+    sorobanRpcUrl:
+      parsed.SOROBAN_RPC_URL ?? 'https://soroban-testnet.stellar.org',
+    feeSponsorSecretKey: parsed.FEE_SPONSOR_SECRET_KEY ?? '',
     port: parsed.PORT,
     appEnv: parsed.APP_ENV,
-    localSession: parsed.DEV_LOCAL_SESSION === 'true',
-    demoYieldBps: parsed.DEMO_YIELD_BPS,
-    demoReturnsChangePercent: parsed.DEMO_RETURNS_CHANGE_PERCENT,
-    etherfuseApiKey: parsed.ETHERFUSE_API_KEY,
-    etherfuseBaseUrl: parsed.ETHERFUSE_BASE_URL,
-    etherfuseCustomerId: parsed.ETHERFUSE_CUSTOMER_ID,
-    etherfuseFiatCurrency: parsed.ETHERFUSE_FIAT_CURRENCY,
-    financialProductEnabled,
   };
 }
 
-/** Headers que o navegador pode mandar. privy-id-token leva o e-mail do Privy. */
-export const CORS_ALLOWED_HEADERS = [
-  'Authorization',
-  'Content-Type',
-  'privy-id-token',
-  HOUSEHOLD_ID_HEADER,
-];
+/** Headers que o navegador pode mandar. */
+export const CORS_ALLOWED_HEADERS = ['Authorization', 'Content-Type'];
 
 /**
  * Origens do web em dev. Só valem quando faltam CORS_ORIGIN e APP_ENV: com
@@ -137,7 +80,7 @@ export const CORS_DEV_ORIGINS = [
  * - APP_ENV ausente ou vazio: só CORS_DEV_ORIGINS;
  * - qualquer outro APP_ENV (development, staging, test): origin true, ou seja,
  *   qualquer origem, com credentials.
- * allowedHeaders é explícito para o preflight liberar X-Household-Id.
+ * allowedHeaders é explícito para o preflight.
  */
 export function corsOptionsFor(
   raw: Record<string, string | undefined>,
