@@ -6,6 +6,7 @@ const PT = {
   network: 'Testnet',
   mockNotice: 'Dados de exemplo. Nada aqui é enviado para a rede.',
   devNotice: 'Ambiente de desenvolvimento',
+  mockShort: 'Dados de exemplo',
   panel: {
     title: 'Seu cofre',
     vaultValue: 'Valor no cofre',
@@ -36,6 +37,7 @@ const PT = {
     retry: 'Tentar de novo',
     sentTo: 'para',
   },
+  table: { what: 'Movimentação', when: 'Quando', hash: 'Transação', amount: 'Valor' },
   kinds: {
     faucet: 'USDC de teste',
     deposit: 'Depósito',
@@ -76,6 +78,8 @@ const PT = {
     language: 'Idioma',
     logout: 'Sair',
     resetMock: 'Recomeçar dados de exemplo',
+    appearance: 'Aparência',
+    account: 'Conta',
   },
   errors: {
     invalid_amount: 'Digite um valor maior que zero.',
@@ -102,6 +106,7 @@ const EN: YieldDict = {
   network: 'Testnet',
   mockNotice: 'Sample data. Nothing here is sent to the network.',
   devNotice: 'Development environment',
+  mockShort: 'Sample data',
   panel: {
     title: 'Your vault',
     vaultValue: 'Vault value',
@@ -132,6 +137,7 @@ const EN: YieldDict = {
     retry: 'Try again',
     sentTo: 'to',
   },
+  table: { what: 'Activity', when: 'When', hash: 'Transaction', amount: 'Amount' },
   kinds: {
     faucet: 'Test USDC',
     deposit: 'Deposit',
@@ -172,6 +178,8 @@ const EN: YieldDict = {
     language: 'Language',
     logout: 'Log out',
     resetMock: 'Reset sample data',
+    appearance: 'Appearance',
+    account: 'Account',
   },
   errors: {
     invalid_amount: 'Enter an amount above zero.',

@@ -32,7 +32,22 @@ function memoryStorage() {
   };
 }
 
+/** Celular (matches = true para max-width) ou computador. */
+function setViewport(mobile: boolean) {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: mobile && query.includes('max-width'),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+}
+
 beforeEach(() => {
+  setViewport(true);
   push.mockClear();
   resetFamilyStore();
   setYieldSourceForTests(null);
@@ -138,5 +153,18 @@ describe('painel /dashboard', () => {
     const p = await src.getPosition();
     expect(p.principal).toBe(1000);
     expect(p.yieldSent).toBeCloseTo(100, 1);
+  });
+
+  it('no computador mostra os indicadores em linha e o histórico em tabela', async () => {
+    setViewport(false);
+    const src = new MockYieldSource({ storage: memoryStorage(), random: () => 0.5 });
+    await src.faucet!(1000);
+    await src.deposit(400);
+    setYieldSourceForTests(src);
+    renderInFamily(<DashboardPage />);
+    expect(await screen.findByRole('heading', { name: 'Seu cofre' })).toBeInTheDocument();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Transação' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Depositar' })).toBeInTheDocument();
   });
 });

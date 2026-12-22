@@ -8,6 +8,8 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { y2pEnv, type YieldDataSource } from '@/lib/yield';
+import { useYield } from '@/lib/yield/useYield';
+import { useIsDesktop } from '../_lib/layoutPref';
 import { C, cardLabel, fieldStyle } from '../_lib/familyTheme';
 import { useFamily } from '../_lib/FamilyProvider';
 import { YIELD_TEXT, fmtUSDC, parseUSDC, yieldErrorText } from '../_lib/yieldI18n';
@@ -53,7 +55,42 @@ export function useBackToDashboard() {
   };
 }
 
-/** Moldura das telas de uma ação só (depósito, saque, destino). */
+/** Resumo do cofre ao lado do formulário, no computador. */
+function DeskSummary() {
+  const { lang, t } = useYieldText();
+  const { position } = useYield();
+  if (!position) return null;
+  const p = t.panel;
+  return (
+    <aside className="y2-panel">
+      <div className="y2-panel-head">{p.title}</div>
+      <div className="y2-panel-body">
+        <div className="y2-kv">
+          {p.wallet}
+          <b>{fmtUSDC(position.walletUsdc, lang)}</b>
+        </div>
+        <div className="y2-kv">
+          {p.principal}
+          <b>{fmtUSDC(position.principal, lang)}</b>
+        </div>
+        <div className="y2-kv">
+          {p.yieldAvailable}
+          <b>{fmtUSDC(position.yieldAvailable, lang)}</b>
+        </div>
+        <div className="y2-kv">
+          {p.destination}
+          <b>{position.destination ? `${position.destination.slice(0, 6)}…${position.destination.slice(-6)}` : p.noDestination}</b>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * Moldura das telas de uma ação só (depósito, saque, destino).
+ * Celular: card centrado. Computador: título à esquerda, formulário e resumo
+ * lado a lado, sem centralizar a tela.
+ */
 export function ActionScreen({
   title,
   sub,
@@ -63,6 +100,25 @@ export function ActionScreen({
   sub: string;
   children: React.ReactNode;
 }) {
+  const desktop = useIsDesktop();
+  if (desktop) {
+    return (
+      <main className="y2-page">
+        <div className="y2-page-head">
+          <div>
+            <h1 className="y2-page-title">{title}</h1>
+            <p className="y2-page-sub">{sub}</p>
+          </div>
+        </div>
+        <div className="y2-desk-form">
+          <section className="y2-panel" style={{ padding: '4px 20px 20px' }}>
+            {children}
+          </section>
+          <DeskSummary />
+        </div>
+      </main>
+    );
+  }
   return (
     <main style={{ minHeight: '100vh', background: C.bgRadialTall }}>
       <div className="fam-center-shell">

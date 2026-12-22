@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import './family.css';
 import './themes.css';
 import './_components/loading/loading.css';
+import './shell.css';
 import { FamilySessionGate } from './_components/FamilySessionGate';
 import { TopProgressProvider } from './_components/loading/TopProgress';
 import { FamilyProvider } from './_lib/FamilyProvider';
-import { Dock } from './_components/Dock';
+import { AppShell } from './_components/shell/AppShell';
 import { ThemeProvider } from './_lib/ThemeProvider';
 
 export const metadata: Metadata = {
@@ -28,8 +29,7 @@ export default function FamilyLayout({ children }: { children: React.ReactNode }
         <FamilyProvider>
           <TopProgressProvider>
             <FamilySessionGate>
-              {children}
-              <Dock />
+              <AppShell>{children}</AppShell>
             </FamilySessionGate>
           </TopProgressProvider>
         </FamilyProvider>

@@ -5,61 +5,29 @@
  * ações e histórico. Os dados vêm de src/lib/yield (exemplo ou API).
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import {
-  explorerAccountUrl,
-  explorerTxUrl,
-  shortAddress,
-  shortHash,
-  type YieldTx,
-} from '@/lib/yield';
-import { useYield } from '@/lib/yield/useYield';
+import { explorerAccountUrl, explorerTxUrl, shortAddress, shortHash } from '@/lib/yield';
 import { C, cardLabel, cardStyle } from '../_lib/familyTheme';
-import { fmtUSDC, yieldErrorText } from '../_lib/yieldI18n';
+import { fmtUSDC } from '../_lib/yieldI18n';
+import { useIsDesktop } from '../_lib/layoutPref';
+import { useDashboard, type DashboardState } from './useDashboard';
+import { DashDesktop } from './DashDesktop';
 import { ChromeButton, FamilyBrand, GhostPill, MetalPanel, OutlineButton, StatCard } from '../_components/FamilyUI';
 import { Sk } from '../_components/loading/Skeleton';
-import { ErrorLine, SourceNotice, useYieldText } from '../_components/MoneyUI';
-import { useTopProgress } from '../_components/loading/TopProgress';
+import { ErrorLine, SourceNotice } from '../_components/MoneyUI';
 
 export default function DashboardPage() {
-  const { lang, t } = useYieldText();
+  const desktop = useIsDesktop();
+  const state = useDashboard();
+  return desktop ? <DashDesktop state={state} /> : <DashMobile state={state} />;
+}
+
+/** Celular: o layout de sempre, com a doca. */
+function DashMobile({ state }: { state: DashboardState }) {
+  const { lang, t, view, go, act, busy, notice, actionError, harvestBlock } = state;
   const p = t.panel;
-  const view = useYield();
   const { position, txs, loading, error, source } = view;
-  const router = useRouter();
-  const topProgress = useTopProgress();
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const go = (href: string) => () => {
-    topProgress.startNavigation(href);
-    router.push(href);
-  };
-
-  async function act(action: () => Promise<YieldTx>) {
-    setBusy(true);
-    setActionError(null);
-    setNotice(null);
-    try {
-      const tx = await action();
-      setNotice(t.done[tx.kind]);
-    } catch (err) {
-      setActionError(yieldErrorText(t, err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const harvestBlock = !position
-    ? null
-    : !position.destination
-      ? p.harvestNeedsDestination
-      : position.yieldAvailable < 0.01
-        ? p.harvestNothing
-        : null;
 
   return (
     <main style={{ minHeight: '100vh', background: C.bgRadial }}>
