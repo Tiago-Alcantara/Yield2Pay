@@ -1,4 +1,9 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import {
   TransactionBuilder,
   Transaction,
@@ -9,6 +14,9 @@ import {
   xdr as StellarXdr,
   rpc,
   BASE_FEE,
+  Address,
+  StrKey,
+  scValToNative,
 } from '@stellar/stellar-sdk';
 import { APP_CONFIG } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -72,18 +80,34 @@ export class StellarService {
     await this.submit(tx);
   }
 
-  /** Attaches the user's signature, wraps in a sponsor-paid fee bump, submits. */
+  /**
+   * Confere a transação montada pelo servidor, anexa a assinatura do usuário,
+   * embrulha num fee-bump pago pelo patrocinador e envia. Devolve o hash e as
+   * transferências de token que a rede registrou nos eventos.
+   *
+   * Quem chama tem de conferir antes que o hash foi montado por este servidor
+   * (BuiltTxService.claim): aqui só se confere a forma da transação.
+   */
   async attachAndSubmit(
     xdr: string,
     stellarAddress: string,
     signatureHex: string,
-  ): Promise<{ txHash: string }> {
-    const tx = TransactionBuilder.fromXDR(xdr, this.passphrase) as Transaction;
+  ): Promise<SubmitResult> {
+    const tx = this.parseInner(xdr);
+    if (tx.source !== stellarAddress) {
+      throw new BadRequestException(
+        'transaction source is not the user wallet',
+      );
+    }
     const kp = Keypair.fromPublicKey(stellarAddress);
+    const signature = Buffer.from(signatureHex.replace(/^0x/, ''), 'hex');
+    if (signature.length !== 64 || !kp.verify(tx.hash(), signature)) {
+      throw new BadRequestException('invalid signature for this transaction');
+    }
     tx.signatures.push(
       new StellarXdr.DecoratedSignature({
         hint: kp.signatureHint(),
-        signature: Buffer.from(signatureHex.replace(/^0x/, ''), 'hex'),
+        signature,
       }),
     );
     // baseFee × (ops + 1) must cover the inner fee (Soroban resource fees are large).
@@ -98,7 +122,22 @@ export class StellarService {
       this.passphrase,
     );
     feeBump.sign(this.sponsor);
-    return { txHash: await this.submit(feeBump) };
+    const { hash, response } = await this.submit(feeBump);
+    return { txHash: hash, transfers: transfersFrom(response) };
+  }
+
+  /** Lê uma transação comum (não fee-bump) do XDR. XDR inválido vira 400. */
+  parseInner(xdr: string): Transaction {
+    let parsed: Transaction | FeeBumpTransaction;
+    try {
+      parsed = TransactionBuilder.fromXDR(xdr, this.passphrase);
+    } catch {
+      throw new BadRequestException('invalid transaction xdr');
+    }
+    if (parsed instanceof FeeBumpTransaction) {
+      throw new BadRequestException('fee-bump transactions are not accepted');
+    }
+    return parsed;
   }
 
   private async exists(address: string): Promise<boolean> {
@@ -114,7 +153,10 @@ export class StellarService {
   }
 
   /** Sends a signed tx, polls to a terminal ledger state, returns the hash. */
-  private async submit(tx: Transaction | FeeBumpTransaction): Promise<string> {
+  private async submit(tx: Transaction | FeeBumpTransaction): Promise<{
+    hash: string;
+    response: rpc.Api.GetSuccessfulTransactionResponse;
+  }> {
     const sent = await this.server.sendTransaction(tx);
     if (sent.status === 'ERROR') {
       throw new Error(
@@ -137,6 +179,103 @@ export class StellarService {
         `tx ${sent.hash} failed on-chain: ${final.resultXdr.result().switch().name}`,
       );
     }
-    return sent.hash;
+    return { hash: sent.hash, response: final };
+  }
+}
+
+/** Uma transferência de token (evento `transfer` de um contrato SEP-41). */
+export interface TokenTransfer {
+  /** Contrato do token (C...). */
+  token: string;
+  from: string;
+  to: string;
+  amount: bigint;
+}
+
+export interface SubmitResult {
+  txHash: string;
+  transfers: TokenTransfer[];
+}
+
+/** Soma o que passou de `from` para `to` no token dado. */
+export function sumTransfers(
+  transfers: TokenTransfer[],
+  filter: { token: string; from: string; to: string },
+): bigint {
+  return transfers
+    .filter(
+      (t) =>
+        t.token === filter.token &&
+        t.from === filter.from &&
+        t.to === filter.to,
+    )
+    .reduce((total, t) => total + t.amount, 0n);
+}
+
+/**
+ * Tira as transferências dos eventos de contrato da transação confirmada.
+ * Usa `events.contractEventsXdr` do RPC e, se vier vazio, o meta da transação.
+ */
+export function transfersFrom(
+  response: rpc.Api.GetSuccessfulTransactionResponse,
+): TokenTransfer[] {
+  let events: StellarXdr.ContractEvent[] = (
+    response.events?.contractEventsXdr ?? []
+  ).flat();
+  if (events.length === 0) events = eventsFromMeta(response.resultMetaXdr);
+  const out: TokenTransfer[] = [];
+  for (const event of events) {
+    const transfer = toTransfer(event);
+    if (transfer) out.push(transfer);
+  }
+  return out;
+}
+
+function eventsFromMeta(
+  meta: StellarXdr.TransactionMeta | undefined,
+): StellarXdr.ContractEvent[] {
+  if (!meta) return [];
+  try {
+    switch (meta.switch()) {
+      case 3:
+        return meta.v3().sorobanMeta()?.events() ?? [];
+      case 4:
+        return meta
+          .v4()
+          .operations()
+          .flatMap((op) => op.events());
+      default:
+        return [];
+    }
+  } catch {
+    return [];
+  }
+}
+
+function toTransfer(event: StellarXdr.ContractEvent): TokenTransfer | null {
+  const contractId = event.contractId();
+  if (!contractId) return null;
+  const body = event.body().v0();
+  const topics = body.topics();
+  if (topics.length < 3) return null;
+  try {
+    if (scValToNative(topics[0]) !== 'transfer') return null;
+    const from = Address.fromScVal(topics[1]).toString();
+    const to = Address.fromScVal(topics[2]).toString();
+    const data: unknown = scValToNative(body.data());
+    // CAP-67: o dado pode ser o i128 direto ou um mapa { amount, to_muxed_id }.
+    const raw =
+      data && typeof data === 'object' && 'amount' in data ? data.amount : data;
+    if (typeof raw !== 'bigint') return null;
+    return {
+      token: StrKey.encodeContract(
+        Buffer.from(contractId as unknown as Buffer),
+      ),
+      from,
+      to,
+      amount: raw,
+    };
+  } catch {
+    return null;
   }
 }

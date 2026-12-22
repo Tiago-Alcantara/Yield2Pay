@@ -17,6 +17,7 @@ model User {
 
   wallet   Wallet?
   deposits Deposit[]
+  builtTxs BuiltTx[]
 
   @@map("users")
 }
@@ -47,4 +48,23 @@ model Deposit {
   // principal() soma os lançamentos por usuário; o índice evita full-scan.
   @@index([userId])
   @@map("deposits")
+}
+
+/// Transação que o servidor montou e espera a assinatura do usuário.
+/// Só uma transação com hash registrado aqui recebe o fee-bump, e uma vez só.
+model BuiltTx {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  /// deposit ou withdraw
+  kind      String
+  /// Hash (hex) da transação interna, o mesmo que o usuário assina.
+  hash      String    @unique
+  createdAt DateTime  @default(now()) @map("created_at")
+  /// Preenchido quando o envio começa; volta a nulo se o envio falhar.
+  usedAt    DateTime? @map("used_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("built_txs")
 }
