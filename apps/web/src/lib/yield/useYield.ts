@@ -1,15 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { getYieldSource } from './index';
 import type { YieldDataSource, YieldPosition, YieldTx } from './types';
 
-export interface YieldView {
-  source: YieldDataSource;
+interface YieldSnapshot {
   position: YieldPosition | null;
   txs: YieldTx[];
   loading: boolean;
   error: unknown;
+}
+
+export interface YieldView extends YieldSnapshot {
+  source: YieldDataSource;
   refresh: () => Promise<void>;
   deposit: (amount: number) => Promise<YieldTx>;
   withdraw: (amount: number) => Promise<YieldTx>;
@@ -18,8 +21,74 @@ export interface YieldView {
   faucet?: (amount: number) => Promise<YieldTx>;
 }
 
-/** Quanto tempo entre leituras do saldo enquanto a tela está aberta. */
+/** Quanto tempo entre leituras do saldo enquanto alguma tela está aberta. */
 const REFRESH_MS = 5000;
+
+const INITIAL: YieldSnapshot = { position: null, txs: [], loading: true, error: null };
+
+/**
+ * Cache da posição e do histórico por fonte de dados. Lido com
+ * useSyncExternalStore: a leitura começa quando a primeira tela assina e
+ * o polling para quando a última sai.
+ */
+class YieldStore {
+  private snap: YieldSnapshot = INITIAL;
+  private readonly listeners = new Set<() => void>();
+  private timer: number | undefined;
+
+  constructor(readonly source: YieldDataSource) {}
+
+  subscribe = (onChange: () => void): (() => void) => {
+    this.listeners.add(onChange);
+    if (this.listeners.size === 1) {
+      void this.refresh();
+      this.timer = window.setInterval(() => void this.refresh(), REFRESH_MS);
+    }
+    return () => {
+      this.listeners.delete(onChange);
+      if (this.listeners.size === 0 && this.timer !== undefined) {
+        window.clearInterval(this.timer);
+        this.timer = undefined;
+      }
+    };
+  };
+
+  getSnapshot = (): YieldSnapshot => this.snap;
+
+  refresh = async (): Promise<void> => {
+    try {
+      const [position, txs] = await Promise.all([
+        this.source.getPosition(),
+        this.source.listTransactions(),
+      ]);
+      this.set({ position, txs, loading: false, error: null });
+    } catch (error) {
+      this.set({ ...this.snap, loading: false, error });
+    }
+  };
+
+  async run(action: () => Promise<YieldTx>): Promise<YieldTx> {
+    const tx = await action();
+    await this.refresh();
+    return tx;
+  }
+
+  private set(next: YieldSnapshot): void {
+    this.snap = next;
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+const stores = new WeakMap<YieldDataSource, YieldStore>();
+
+function storeFor(source: YieldDataSource): YieldStore {
+  let store = stores.get(source);
+  if (!store) {
+    store = new YieldStore(source);
+    stores.set(source, store);
+  }
+  return store;
+}
 
 /**
  * Posição e histórico do usuário, lidos da fonte de dados atual (exemplo ou
@@ -27,57 +96,21 @@ const REFRESH_MS = 5000;
  */
 export function useYield(): YieldView {
   const source = getYieldSource();
-  const [position, setPosition] = useState<YieldPosition | null>(null);
-  const [txs, setTxs] = useState<YieldTx[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(null);
-  const alive = useRef(true);
+  const store = storeFor(source);
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, () => INITIAL);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [p, list] = await Promise.all([source.getPosition(), source.listTransactions()]);
-      if (!alive.current) return;
-      setPosition(p);
-      setTxs(list);
-      setError(null);
-    } catch (e) {
-      if (alive.current) setError(e);
-    } finally {
-      if (alive.current) setLoading(false);
-    }
-  }, [source]);
-
-  useEffect(() => {
-    alive.current = true;
-    void refresh();
-    const id = window.setInterval(() => void refresh(), REFRESH_MS);
-    return () => {
-      alive.current = false;
-      window.clearInterval(id);
+  const actions = useMemo(() => {
+    const faucet = source.faucet;
+    return {
+      source,
+      refresh: store.refresh,
+      deposit: (amount: number) => store.run(() => source.deposit(amount)),
+      withdraw: (amount: number) => store.run(() => source.withdraw(amount)),
+      setDestination: (address: string) => store.run(() => source.setDestination(address)),
+      harvest: () => store.run(() => source.harvest()),
+      faucet: faucet ? (amount: number) => store.run(() => faucet(amount)) : undefined,
     };
-  }, [refresh]);
+  }, [source, store]);
 
-  const run = useCallback(
-    async (action: () => Promise<YieldTx>) => {
-      const tx = await action();
-      await refresh();
-      return tx;
-    },
-    [refresh],
-  );
-
-  const faucet = source.faucet;
-  return {
-    source,
-    position,
-    txs,
-    loading,
-    error,
-    refresh,
-    deposit: (amount) => run(() => source.deposit(amount)),
-    withdraw: (amount) => run(() => source.withdraw(amount)),
-    setDestination: (address) => run(() => source.setDestination(address)),
-    harvest: () => run(() => source.harvest()),
-    faucet: faucet ? (amount) => run(() => faucet(amount)) : undefined,
-  };
+  return { ...snap, ...actions };
 }
