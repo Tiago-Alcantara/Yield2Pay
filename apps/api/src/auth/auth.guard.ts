@@ -2,18 +2,23 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrivyService } from './privy.service';
-import { CompanyService } from '../company/company.service';
+import { UserService } from '../user/user.service';
 import { AuthenticatedRequest } from './authenticated-request';
 
+/** Exige o token da Privy e anexa `req.userId` (usuário criado no primeiro acesso). */
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly logger = new Logger(AuthGuard.name);
+
   constructor(
     private readonly privy: PrivyService,
-    private readonly companies: CompanyService,
+    private readonly users: UserService,
   ) {}
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header: string | undefined = req.headers['authorization'];
@@ -21,36 +26,15 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('missing bearer token');
     const token = header.slice('Bearer '.length);
     if (!token) throw new UnauthorizedException('missing bearer token');
-    let claims: { privyUserId: string; email: string | null };
+    let privyUserId: string;
     try {
-      claims = await this.privy.verify(token);
+      ({ privyUserId } = await this.privy.verify(token));
     } catch (e) {
-      console.error('[AuthGuard] privy.verify failed:', e);
+      this.logger.warn(`privy.verify failed: ${(e as Error)?.message ?? e}`);
       throw new UnauthorizedException('invalid token');
     }
-    try {
-      const company = await this.companies.findOrCreate(claims.privyUserId);
-      req.companyId = company.id;
-      req.email =
-        claims.email ?? (await this.identityEmail(req, claims.privyUserId));
-      return true;
-    } catch (e) {
-      console.error('[AuthGuard] findOrCreate failed:', e);
-      throw e;
-    }
-  }
-
-  private async identityEmail(
-    req: AuthenticatedRequest,
-    privyUserId: string,
-  ): Promise<string | null> {
-    const header = req.headers['privy-id-token'];
-    const idToken = Array.isArray(header) ? header[0] : header;
-    if (!idToken) return null;
-    try {
-      return await this.privy.emailFromIdentity(idToken, privyUserId);
-    } catch {
-      return null;
-    }
+    const user = await this.users.findOrCreate(privyUserId);
+    req.userId = user.id;
+    return true;
   }
 }

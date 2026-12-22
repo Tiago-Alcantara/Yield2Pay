@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
-export class CompanyService {
+export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
   // Prisma upsert é SELECT-depois-INSERT: dois primeiros-logins simultâneos do
@@ -11,7 +11,7 @@ export class CompanyService {
   // a unique constraint garante que a linha já existe nesse ponto.
   async findOrCreate(privyUserId: string): Promise<{ id: string }> {
     try {
-      return await this.prisma.company.upsert({
+      return await this.prisma.user.upsert({
         where: { privyUserId },
         create: { privyUserId },
         update: {},
@@ -23,20 +23,11 @@ export class CompanyService {
         'code' in e &&
         (e as { code?: string }).code === 'P2002'
       ) {
-        return this.prisma.company.findUniqueOrThrow({
+        return this.prisma.user.findUniqueOrThrow({
           where: { privyUserId },
         });
       }
       throw e;
     }
-  }
-
-  async storedEmail(companyId: string): Promise<string | null> {
-    const person = await this.prisma.personName.findUnique({
-      where: { companyId },
-      select: { email: true },
-    });
-    const email = person?.email?.trim().toLowerCase() ?? '';
-    return email || null;
   }
 }

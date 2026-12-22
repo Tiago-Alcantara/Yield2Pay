@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { PrivyService } from './privy.service';
 import { AuthGuard } from './auth.guard';
-import { CompanyModule } from '../company/company.module';
+import { UserModule } from '../user/user.module';
 
 @Module({
-  imports: [CompanyModule],
+  imports: [UserModule],
   providers: [PrivyService, AuthGuard],
-  exports: [PrivyService, AuthGuard, CompanyModule],
+  exports: [PrivyService, AuthGuard, UserModule],
 })
 export class AuthModule {}
