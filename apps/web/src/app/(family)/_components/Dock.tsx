@@ -45,12 +45,7 @@ export function Dock() {
 
   if (!visible || !pathname) return null;
   const active = activeDockItem(pathname);
-  const labels: Record<DockId, string> = {
-    painel: t.panel.title,
-    deposito: t.panel.deposit,
-    destino: t.panel.destination,
-    config: t.settings.title,
-  };
+  const labels: Record<DockId, string> = t.dock;
 
   return (
     <nav id="y2p-dock" aria-label="Yield2Pay">

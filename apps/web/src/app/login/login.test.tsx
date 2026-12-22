@@ -18,6 +18,7 @@ const mockReplace = vi.fn();
 
 const privyState = { ready: true, authenticated: false };
 
+vi.mock('@/providers/PrivyProviderWrapper', () => ({ isPrivyConfigured: true }));
 vi.mock('@privy-io/react-auth', () => ({
   usePrivy: vi.fn(() => ({
     ready: privyState.ready,

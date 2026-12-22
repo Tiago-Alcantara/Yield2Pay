@@ -100,6 +100,7 @@ export default function DashboardPage() {
 
         {position && (
           <>
+            <div className="fx-metal-card">
             <MetalPanel sweep>
               <div style={cardLabel}>{p.vaultValue}</div>
               <div
@@ -126,6 +127,7 @@ export default function DashboardPage() {
                 </a>
               </div>
             </MetalPanel>
+            </div>
 
             <div className="y2p-stats" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))' }}>
               <StatCard label={p.principal} value={fmtUSDC(position.principal, lang)} sub={p.principalSub} />
@@ -160,7 +162,7 @@ export default function DashboardPage() {
                 </GhostPill>
               )}
             </section>
-            {harvestBlock && <div style={{ fontSize: 13, color: C.text3 }}>{harvestBlock}</div>}
+            {harvestBlock && !notice && <div style={{ fontSize: 13, color: C.text3 }}>{harvestBlock}</div>}
             {actionError && <ErrorLine>{actionError}</ErrorLine>}
             {notice && (
               <div role="status" style={{ fontSize: 13, color: C.text2 }}>
@@ -179,14 +181,14 @@ export default function DashboardPage() {
                       key={tx.id}
                       style={{
                         display: 'flex',
-                        flexWrap: 'wrap',
                         justifyContent: 'space-between',
-                        gap: '4px 12px',
+                        alignItems: 'flex-start',
+                        gap: 12,
                         padding: '12px 0',
                         borderTop: `1px solid ${C.borderFaint}`,
                       }}
                     >
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ fontSize: 14, color: C.textStrong }}>
                           {t.kinds[tx.kind]}
                           {tx.destination && tx.kind === 'harvest' ? ` ${p.sentTo} ${shortAddress(tx.destination)}` : ''}
@@ -200,7 +202,7 @@ export default function DashboardPage() {
                           {shortHash(tx.hash)}
                         </a>
                       </div>
-                      <div style={{ textAlign: 'right', fontFamily: C.mono, fontSize: 13, color: C.text2 }}>
+                      <div style={{ flexShrink: 0, textAlign: 'right', fontFamily: C.mono, fontSize: 13, color: C.text2 }}>
                         {tx.kind === 'destination' ? '' : fmtUSDC(tx.amount, lang)}
                         <div style={{ fontSize: 11, color: C.text4 }}>
                           {new Date(tx.at).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { dateStyle: 'short', timeStyle: 'short' })}

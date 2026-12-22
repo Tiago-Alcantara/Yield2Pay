@@ -12,7 +12,8 @@ import {
  * simula o cofre com cotas e share price, do mesmo jeito que o contrato vai
  * fazer (base do usuário + cotas; rendimento = cotas × preço − base).
  *
- * O tempo é acelerado (`speed`) para o rendimento aparecer em minutos na demo.
+ * O tempo é acelerado (`speed`, 20.000× por padrão) para o rendimento aparecer
+ * em minutos na demo. Recomeçar o exemplo em Configurações zera tudo.
  */
 
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
@@ -66,7 +67,7 @@ export class MockYieldSource implements YieldDataSource {
           : null;
     this.now = opts.now ?? Date.now;
     this.apy = opts.apyPercent ?? 8;
-    this.speed = opts.speed ?? 1000;
+    this.speed = opts.speed ?? 20000;
     this.random = opts.random ?? Math.random;
     if (opts.withFaucet ?? true) this.faucet = (amount) => this.mintTestUsdc(amount);
   }

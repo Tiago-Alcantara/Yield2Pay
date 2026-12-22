@@ -69,6 +69,7 @@ const PT = {
     confirm: 'Salvar destino',
     back: 'Voltar',
   },
+  dock: { painel: 'Painel', deposito: 'Depositar', destino: 'Destino', config: 'Ajustes' },
   settings: {
     title: 'Configurações',
     back: 'Voltar ao painel',
@@ -164,6 +165,7 @@ const EN: YieldDict = {
     confirm: 'Save destination',
     back: 'Back',
   },
+  dock: { painel: 'Vault', deposito: 'Deposit', destino: 'Destination', config: 'Settings' },
   settings: {
     title: 'Settings',
     back: 'Back to dashboard',
