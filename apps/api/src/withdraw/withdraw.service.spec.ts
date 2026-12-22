@@ -3,13 +3,13 @@
  * Criado em: 2026-06-24
  * Última atualização: 2026-10-22
  * Intuito: O saque monta a transação e só envia se o endereço é o da carteira registrada.
- * Sequência: build: builds withdraw xdr for the company wallet; submit: attaches sig, submits and records the withdraw; submit: rejects with ForbiddenException when stellarAddress does not match registered wallet.
+ * Sequência: build: builds withdraw xdr for the user wallet; submit: attaches sig, submits and records the withdraw; submit: rejects with ForbiddenException when stellarAddress does not match registered wallet.
  */
 import { ForbiddenException } from '@nestjs/common';
 import { WithdrawService } from './withdraw.service';
 
 describe('withdraw.service', () => {
-  it('build: builds withdraw xdr for the company wallet', async () => {
+  it('build: builds withdraw xdr for the user wallet', async () => {
     const wallet = { getAddress: vi.fn().mockResolvedValue('GADDR') };
     const vault = { buildWithdraw: vi.fn().mockResolvedValue({ xdr: 'WXDR' }) };
     const stellar = {

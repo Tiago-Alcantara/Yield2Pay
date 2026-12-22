@@ -15,27 +15,30 @@ export class WithdrawService {
     private readonly ledger: LedgerService,
   ) {}
 
-  async build(companyId: string, amount: bigint): Promise<BuildTxResponse> {
-    const address = await this.wallet.getAddress(companyId);
+  async build(userId: string, amount: bigint): Promise<BuildTxResponse> {
+    const address = await this.wallet.getAddress(userId);
     const { xdr } = await this.vault.buildWithdraw(address, amount);
     const { hash } = this.stellar.hashForSigning(xdr);
     return { xdr, hash };
   }
 
-  async submit(
-    companyId: string,
-    dto: SubmitTxDto,
-  ): Promise<{ txHash: string }> {
-    const registered = await this.wallet.getAddress(companyId);
+  async submit(userId: string, dto: SubmitTxDto): Promise<{ txHash: string }> {
+    const registered = await this.wallet.getAddress(userId);
     if (dto.stellarAddress !== registered) {
-      throw new ForbiddenException('stellar address does not match registered wallet');
+      throw new ForbiddenException(
+        'stellar address does not match registered wallet',
+      );
     }
     const { txHash } = await this.stellar.attachAndSubmit(
       dto.xdr,
       dto.stellarAddress,
       dto.signatureHex,
     );
-    await this.ledger.recordWithdraw(companyId, parseBaseUnits(dto.amount), txHash);
+    await this.ledger.recordWithdraw(
+      userId,
+      parseBaseUnits(dto.amount),
+      txHash,
+    );
     return { txHash };
   }
 }

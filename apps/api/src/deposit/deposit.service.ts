@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { VaultService } from '../vault/vault.service';
 import { StellarService } from '../stellar/stellar.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -19,38 +23,32 @@ export class DepositService {
     private readonly wallet: WalletService,
   ) {}
 
-  async build(companyId: string, amount: bigint): Promise<BuildTxResponse> {
+  async build(userId: string, amount: bigint): Promise<BuildTxResponse> {
     if (amount > MAX_DEPOSIT_BASE_UNITS) {
       throw new BadRequestException('amount exceeds maximum deposit');
     }
     // Cofre USDC: o valor vem do on-ramp (USDC recebido), não do saldo XLM
     // nativo. Não checamos saldo nativo aqui — o depósito falha on-chain se a
     // carteira não tiver USDC. O buffer de XLM segue só p/ fees/reserve.
-    const address = await this.wallet.getAddress(companyId);
+    const address = await this.wallet.getAddress(userId);
     const { xdr } = await this.vault.buildDeposit(address, amount);
     const { hash } = this.stellar.hashForSigning(xdr);
     return { xdr, hash };
   }
 
-  async submit(
-    companyId: string,
-    dto: SubmitTxDto,
-  ): Promise<{ txHash: string }> {
-    const registered = await this.wallet.getAddress(companyId);
+  async submit(userId: string, dto: SubmitTxDto): Promise<{ txHash: string }> {
+    const registered = await this.wallet.getAddress(userId);
     if (dto.stellarAddress !== registered) {
-      throw new ForbiddenException('stellar address does not match registered wallet');
+      throw new ForbiddenException(
+        'stellar address does not match registered wallet',
+      );
     }
     const { txHash } = await this.stellar.attachAndSubmit(
       dto.xdr,
       dto.stellarAddress,
       dto.signatureHex,
     );
-    await this.ledger.recordDeposit(
-      companyId,
-      parseBaseUnits(dto.amount),
-      txHash,
-      dto.rampOrderId,
-    );
+    await this.ledger.recordDeposit(userId, parseBaseUnits(dto.amount), txHash);
     return { txHash };
   }
 }

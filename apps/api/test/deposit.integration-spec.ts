@@ -20,7 +20,7 @@
  *   VAULT_ADDRESS          — testnet vault contract address
  *   USDC_ADDRESS           — testnet USDC asset address
  *   TEST_SECRET_KEY        — secret key of a funded testnet Stellar account
- *   TEST_COMPANY_ID        — company ID whose wallet maps to the funded account
+ *   TEST_USER_ID           — user ID whose wallet maps to the funded account
  *
  * IMPORTANT: Do NOT run in CI until credentials are available.
  */
@@ -33,7 +33,7 @@ const SKIP = process.env.RUN_INTEGRATION !== '1';
   'Deposit integration (RUN_INTEGRATION=1)',
   () => {
     const DEPOSIT_AMOUNT = 1_000_000n; // 1 USDC in stroops
-    const COMPANY_ID = process.env.TEST_COMPANY_ID ?? 'test-company';
+    const USER_ID = process.env.TEST_USER_ID ?? 'test-user';
     const SECRET_KEY = process.env.TEST_SECRET_KEY ?? '';
 
     let depositSvc: import('../src/deposit/deposit.service').DepositService;
@@ -62,28 +62,28 @@ const SKIP = process.env.RUN_INTEGRATION !== '1';
       vaultSvc = new VaultService(sdk, cfg);
       const stellarSvc = new StellarService(cfg);
 
-      // walletSvc stub: resolves TEST_COMPANY_ID to the funded keypair's public key
+      // walletSvc stub: resolves TEST_USER_ID to the funded keypair's public key
       const keypair = Keypair.fromSecret(SECRET_KEY);
       const walletSvcStub = {
-        getAddress: async (companyId: string) => {
-          if (companyId === COMPANY_ID) return keypair.publicKey();
-          throw new Error(`No address for company ${companyId}`);
+        getAddress: async (userId: string) => {
+          if (userId === USER_ID) return keypair.publicKey();
+          throw new Error(`No address for user ${userId}`);
         },
       };
 
       // ledgerSvc stub: records deposit in memory (no DB required for integration test)
       const recorded: Array<{
-        companyId: string;
+        userId: string;
         amount: bigint;
         txHash: string;
       }> = [];
       const ledgerSvcStub = {
         recordDeposit: async (
-          companyId: string,
+          userId: string,
           amount: bigint,
           txHash: string,
         ) => {
-          recorded.push({ companyId, amount, txHash });
+          recorded.push({ userId, amount, txHash });
         },
         _recorded: recorded,
       };
@@ -100,7 +100,7 @@ const SKIP = process.env.RUN_INTEGRATION !== '1';
       const keypair = Keypair.fromSecret(SECRET_KEY);
 
       // Step 1: build — get XDR and hash
-      const { xdr, hash } = await depositSvc.build(COMPANY_ID, DEPOSIT_AMOUNT);
+      const { xdr, hash } = await depositSvc.build(USER_ID, DEPOSIT_AMOUNT);
       expect(typeof xdr).toBe('string');
       expect(typeof hash).toBe('string');
 
@@ -117,7 +117,7 @@ const SKIP = process.env.RUN_INTEGRATION !== '1';
       const positionBefore = await vaultSvc.getPositionValue(stellarAddress);
 
       // Step 3: submit — attach signature and broadcast
-      const { txHash } = await depositSvc.submit(COMPANY_ID, {
+      const { txHash } = await depositSvc.submit(USER_ID, {
         xdr,
         signatureHex,
         stellarAddress,

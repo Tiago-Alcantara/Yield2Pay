@@ -6,14 +6,12 @@ import {
   Keypair,
   Networks,
   Operation,
-  Asset,
   xdr as StellarXdr,
   rpc,
   BASE_FEE,
 } from '@stellar/stellar-sdk';
 import { APP_CONFIG } from '../config/config.module';
 import type { Env } from '../config/env';
-import { toStellarAmount } from '../common/format-amount';
 
 // Base reserve cushion for a freshly-created client account. Must cover the
 // account's base reserve PLUS any subentries the first deposit creates (each
@@ -25,13 +23,28 @@ const STARTING_BALANCE = '2'; // base reserve + buffer for future trustlines
 export class StellarService {
   private readonly passphrase: string;
   private readonly server: rpc.Server;
-  private readonly sponsor: Keypair;
+  private readonly sponsorSecret: string;
+  private sponsorKeypair: Keypair | null = null;
 
-  constructor(@Inject(APP_CONFIG) config: Env, @Optional() server?: rpc.Server) {
+  constructor(
+    @Inject(APP_CONFIG) config: Env,
+    @Optional() server?: rpc.Server,
+  ) {
     this.passphrase =
       config.stellarNetwork === 'public' ? Networks.PUBLIC : Networks.TESTNET;
     this.server = server ?? new rpc.Server(config.sorobanRpcUrl);
-    this.sponsor = Keypair.fromSecret(config.feeSponsorSecretKey);
+    this.sponsorSecret = config.feeSponsorSecretKey;
+  }
+
+  /** Lido só na primeira transação: a API sobe sem a chave do patrocinador em CI e testes. */
+  private get sponsor(): Keypair {
+    if (!this.sponsorKeypair) {
+      if (!this.sponsorSecret) {
+        throw new Error('FEE_SPONSOR_SECRET_KEY não configurada');
+      }
+      this.sponsorKeypair = Keypair.fromSecret(this.sponsorSecret);
+    }
+    return this.sponsorKeypair;
   }
 
   hashForSigning(xdr: string): { hash: string } {
@@ -48,56 +61,15 @@ export class StellarService {
       networkPassphrase: this.passphrase,
     })
       .addOperation(
-        Operation.createAccount({ destination: address, startingBalance: STARTING_BALANCE }),
-      )
-      .setTimeout(30)
-      .build();
-    tx.sign(this.sponsor);
-    await this.submit(tx);
-  }
-
-  /**
-   * Sends `amountBaseUnits` of native XLM from the sponsor (treasury) to the
-   * client wallet, so the client can fund the vault deposit. Waits for
-   * confirmation. Used to simulate the client funding their own deposit on
-   * testnet — replaced by a real on-ramp on mainnet.
-   * Callers MUST bound `amountBaseUnits` — the sponsor pays it out (see MAX_DEPOSIT_BASE_UNITS in DepositService).
-   */
-  async fundClient(clientAddress: string, amountBaseUnits: bigint): Promise<void> {
-    const source = await this.server.getAccount(this.sponsor.publicKey());
-    const tx = new TransactionBuilder(source, {
-      fee: BASE_FEE,
-      networkPassphrase: this.passphrase,
-    })
-      .addOperation(
-        Operation.payment({
-          destination: clientAddress,
-          asset: Asset.native(),
-          amount: toStellarAmount(amountBaseUnits),
+        Operation.createAccount({
+          destination: address,
+          startingBalance: STARTING_BALANCE,
         }),
       )
       .setTimeout(30)
       .build();
     tx.sign(this.sponsor);
     await this.submit(tx);
-  }
-
-  /**
-   * Lê o saldo XLM nativo da conta on-chain via Soroban RPC.
-   * `getAccount` do RPC não traz balance — usamos `getLedgerEntries` no
-   * LedgerKey da conta e parseamos o `AccountEntry.balance` (Int64 stroops).
-   * Retorna 0n se a conta ainda não existe on-chain.
-   */
-  async getNativeBalance(address: string): Promise<bigint> {
-    const key = StellarXdr.LedgerKey.account(
-      new StellarXdr.LedgerKeyAccount({
-        accountId: Keypair.fromPublicKey(address).xdrAccountId(),
-      }),
-    );
-    const resp = await this.server.getLedgerEntries(key);
-    const entry = resp.entries?.[0];
-    if (!entry) return 0n;
-    return BigInt(entry.val.account().balance().toString());
   }
 
   /** Attaches the user's signature, wraps in a sponsor-paid fee bump, submits. */
@@ -145,12 +117,16 @@ export class StellarService {
   private async submit(tx: Transaction | FeeBumpTransaction): Promise<string> {
     const sent = await this.server.sendTransaction(tx);
     if (sent.status === 'ERROR') {
-      throw new Error(`submit rejected by RPC: ${JSON.stringify(sent.errorResult)}`);
+      throw new Error(
+        `submit rejected by RPC: ${JSON.stringify(sent.errorResult)}`,
+      );
     }
     if (sent.status === 'TRY_AGAIN_LATER') {
       throw new Error('submit throttled by RPC (TRY_AGAIN_LATER); retry later');
     }
-    const final = await this.server.pollTransaction(sent.hash, { attempts: 30 });
+    const final = await this.server.pollTransaction(sent.hash, {
+      attempts: 30,
+    });
     if (final.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
       throw new Error(
         `tx ${sent.hash} not confirmed after polling — still pending on-chain`,

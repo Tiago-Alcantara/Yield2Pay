@@ -75,12 +75,7 @@ describe('deposit.service', () => {
       amount: '1000000',
     });
     expect(stellar.attachAndSubmit).toHaveBeenCalledWith('X', 'GADDR', '0xsig');
-    expect(ledger.recordDeposit).toHaveBeenCalledWith(
-      'co_1',
-      1000000n,
-      'TX9',
-      undefined,
-    );
+    expect(ledger.recordDeposit).toHaveBeenCalledWith('co_1', 1000000n, 'TX9');
     expect(r).toEqual({ txHash: 'TX9' });
   });
 

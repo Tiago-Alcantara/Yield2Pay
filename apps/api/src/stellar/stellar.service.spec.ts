@@ -3,7 +3,7 @@
  * Criado em: 2026-06-24
  * Última atualização: 2026-10-22
  * Intuito: A rede monta o hash, cria a conta que falta, patrocina a taxa e lê o saldo nativo.
- * Sequência: returns a 0x-prefixed 32-byte hash for signing; hash matches the SDK transaction hash; does nothing when the account already exists; submits a createAccount tx when the account is missing; throws when the createAccount tx is not confirmed; ensureAccountFunded re-throws when getAccount rejects with a non-not-found error; wraps the inner tx in a sponsor-signed fee bump and submits it; fundClient envia um payment nativo do sponsor para o cliente e espera confirmar; fundClient lança quando o payment não confirma; getNativeBalance lê o balance nativo do AccountEntry (stroops); getNativeBalance retorna 0n quando a conta não existe (sem entries).
+ * Sequência: returns a 0x-prefixed 32-byte hash for signing; hash matches the SDK transaction hash; does nothing when the account already exists; submits a createAccount tx when the account is missing; throws when the createAccount tx is not confirmed; ensureAccountFunded re-throws when getAccount rejects with a non-not-found error; wraps the inner tx in a sponsor-signed fee bump and submits it.
  */
 import { StellarService } from './stellar.service';
 import {
@@ -165,95 +165,5 @@ describe('stellar.service', () => {
     expect(result).toEqual({ txHash: 'tx123' });
     const submitted = (server.sendTransaction as any).mock.calls[0][0];
     expect(submitted.toEnvelope().switch().name).toBe('envelopeTypeTxFeeBump');
-  });
-
-  // ── fundClient (sponsor → cliente) ────────────────────────────────────────────
-
-  it('fundClient envia um payment nativo do sponsor para o cliente e espera confirmar', async () => {
-    const server = {
-      getAccount: vi
-        .fn()
-        .mockResolvedValue(new Account(SPONSOR_KP.publicKey(), '10')),
-      sendTransaction: vi
-        .fn()
-        .mockResolvedValue({ status: 'PENDING', hash: 'pay1' }),
-      pollTransaction: vi
-        .fn()
-        .mockResolvedValue({ status: rpc.Api.GetTransactionStatus.SUCCESS }),
-    } as unknown as rpc.Server;
-
-    const client = Keypair.random().publicKey();
-    await new StellarService(cfg, server).fundClient(client, 100000000n); // 10 XLM
-
-    expect(server.getAccount).toHaveBeenCalledWith(SPONSOR_KP.publicKey());
-    expect(server.sendTransaction).toHaveBeenCalledTimes(1);
-
-    const submitted = (server.sendTransaction as any).mock.calls[0][0];
-    // Tx simples (não fee-bump) com um único payment nativo pro cliente.
-    expect(submitted.toEnvelope().switch().name).toBe('envelopeTypeTx');
-    const op = submitted.operations[0];
-    expect(op.type).toBe('payment');
-    expect(op.destination).toBe(client);
-    expect(op.asset.isNative()).toBe(true);
-    expect(Number(op.amount)).toBe(10);
-  });
-
-  it('fundClient lança quando o payment não confirma', async () => {
-    const server = {
-      getAccount: vi
-        .fn()
-        .mockResolvedValue(new Account(SPONSOR_KP.publicKey(), '10')),
-      sendTransaction: vi
-        .fn()
-        .mockResolvedValue({ status: 'PENDING', hash: 'pay2' }),
-      pollTransaction: vi.fn().mockResolvedValue({
-        status: rpc.Api.GetTransactionStatus.FAILED,
-        resultXdr: { result: () => ({ switch: () => ({ name: 'txFailed' }) }) },
-      }),
-    } as unknown as rpc.Server;
-
-    await expect(
-      new StellarService(cfg, server).fundClient(
-        Keypair.random().publicKey(),
-        100000000n,
-      ),
-    ).rejects.toThrow('failed on-chain');
-  });
-
-  // ── getNativeBalance ──────────────────────────────────────────────────────────
-
-  it('getNativeBalance lê o balance nativo do AccountEntry (stroops)', async () => {
-    const addr = Keypair.random().publicKey();
-    const server = {
-      getLedgerEntries: vi.fn().mockResolvedValue({
-        entries: [
-          {
-            val: {
-              account: () => ({
-                balance: () => ({ toString: () => '250000000' }),
-              }),
-            },
-          },
-        ],
-        latestLedger: 1,
-      }),
-    } as unknown as rpc.Server;
-
-    const bal = await new StellarService(cfg, server).getNativeBalance(addr);
-    expect(bal).toBe(250000000n); // 25 XLM
-    expect(server.getLedgerEntries).toHaveBeenCalledTimes(1);
-  });
-
-  it('getNativeBalance retorna 0n quando a conta não existe (sem entries)', async () => {
-    const server = {
-      getLedgerEntries: vi
-        .fn()
-        .mockResolvedValue({ entries: [], latestLedger: 1 }),
-    } as unknown as rpc.Server;
-
-    const bal = await new StellarService(cfg, server).getNativeBalance(
-      Keypair.random().publicKey(),
-    );
-    expect(bal).toBe(0n);
   });
 });

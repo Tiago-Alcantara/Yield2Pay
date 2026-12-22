@@ -8,10 +8,10 @@ import { AppModule } from '../src/app.module';
  * so no real DB connections or network calls are made.
  *
  * This test FAILS when modules are misconfigured (e.g. AuthModule not re-exporting
- * CompanyModule, causing AuthGuard to be unable to resolve CompanyService in
+ * UserModule, causing AuthGuard to be unable to resolve UserService in
  * consumer modules like WalletModule/DepositModule/etc.).
  *
- * It PASSES after C1 fix: `exports: [PrivyService, AuthGuard, CompanyModule]`
+ * It PASSES after C1 fix: `exports: [PrivyService, AuthGuard, UserModule]`
  * in AuthModule.
  */
 describe('App DI graph (bootstrap)', () => {

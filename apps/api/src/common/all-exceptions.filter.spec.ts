@@ -256,7 +256,7 @@ describe('all-exceptions.filter', () => {
         const { status, body } = capture(
           new AllExceptionsFilter('staging'),
           makeError(),
-          { method: 'POST', url: '/household-wallets' },
+          { method: 'POST', url: '/deposit/submit' },
         );
 
         expect(status).toBe(400);
@@ -265,7 +265,7 @@ describe('all-exceptions.filter', () => {
         expect(JSON.stringify(body)).not.toContain(FRAGMENT);
         const log = readLog();
         expect(log).toContain(body.errorId);
-        expect(log).toContain('POST /household-wallets');
+        expect(log).toContain('POST /deposit/submit');
         expect(log).not.toContain(FRAGMENT);
       },
     );
@@ -274,7 +274,7 @@ describe('all-exceptions.filter', () => {
       const { body } = capture(
         new AllExceptionsFilter('production'),
         new BadRequestException('Endereço ou apelido inválido.'),
-        { route: { path: '/household-wallets' } },
+        { route: { path: '/deposit/submit' } },
       );
 
       expect(body.message).toBe('Endereço ou apelido inválido.');
