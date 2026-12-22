@@ -215,8 +215,8 @@ flowchart LR
     T("<b>packages/shared</b><br/>tipos + DTOs")
 
     subgraph api["apps/api · NestJS 11"]
-        AUTH("auth · company · wallet")
-        FLOW("deposit · withdraw · ramp<br/>bills · ledger")
+        AUTH("auth · user · wallet")
+        FLOW("deposit · withdraw<br/>ledger")
         CHAIN("stellar · vault")
     end
 
@@ -261,17 +261,14 @@ apps/api/src/
 ├── main.ts       → bootstrap: porta, CORS, ValidationPipe global, shim BigInt.toJSON
 ├── config/       → validação de env com Zod (falha no boot se faltar variável)
 ├── prisma/       → PrismaService (ciclo de conexão, adapter Postgres)
-├── auth/         → AuthGuard: verifica JWT do Privy e faz upsert da Company no login
-├── company/      → ciclo de vida da Company (upsert idempotente por privyUserId)
+├── auth/         → AuthGuard: verifica o token da Privy e cria o usuário no primeiro acesso
+├── user/         → ciclo de vida do usuário (upsert idempotente por privyUserId)
 ├── wallet/       → registro 1:1 do endereço Stellar; cria e financia a conta on-chain
 ├── vault/        → wrapper do SDK DeFindex (build deposit/withdraw, APY, posição)
-├── stellar/      → fee-bump sponsor, criação de conta, saldo on-chain, submit + polling RPC
-├── deposit/      → depósito (funde cliente → build XDR → assina → submete)
+├── stellar/      → fee-bump sponsor, criação de conta, submit + polling RPC
+├── deposit/      → depósito (build XDR → assina no cliente → submete)
 ├── withdraw/     → saque (espelho do depósito)
-├── ramp/         → rampa Etherfuse: on/off-ramp PIX ⇄ USDC, claim/burn, ordens
-├── bills/        → CRUD de assinaturas recorrentes
-├── ledger/       → principal, valor real do cofre, yield gastável, saldo da carteira
-├── jobs/         → cron diário (snapshot do estado de cada conta às 2h)
+├── ledger/       → principal, valor real do cofre e rendimento
 ├── health/       → GET /health
 └── common/       → utilitários puros (parse-money, filtro de exceções)
 ```
@@ -286,18 +283,9 @@ tocar nos outros.
 
 | Modelo | Para que serve | Campos-chave |
 |---|---|---|
-| **Company** | Conta (1:1 com usuário Privy) | `privyUserId` (único) |
-| **EtherfuseCustomer** | Cliente na rampa (1:1 com Company) | `customerId`, `kycStatus`, `bankAccountId` |
-| **RampOrder** | Ordem de on/off-ramp | `orderId` (único), `type`, `status`, `amountFiat`, `burnTransaction` |
+| **User** | Pessoa (1:1 com usuário Privy) | `privyUserId` (único) |
 | **Wallet** | Endereço Stellar (1:1) | `stellarAddress` (único) |
-| **Deposit** | Histórico de depósitos no cofre | `amount` (BigInt), `txHash` (único) |
-| **RecurringBill** | Assinaturas | `vendor`, `monthlyCost` (BigInt), `type`, `status` |
-| **YieldSnapshot** | Estado diário | `vaultValue`, `principal`, `spendable` (BigInt) |
-| **Household** | Casa (perfil do onboarding) | `ownerCompanyId`, `monthlyIncomeCents`, `reserveCents`, `goalMonths` |
-| **HouseholdMember** / **HouseholdInvite** | Pessoas e convites da casa | `role`, `email`, `status` |
-| **Statement** | Extrato importado | `contentHash` (único por casa — não duplica) |
-| **Expense** | Gasto da casa | `category`, `fixed`, `amountCents`, `addedByCompanyId` |
-| **LessonProgress** | Progresso nas aulas | `lessonId`, `completed` |
+| **Deposit** | Log de transações do cofre (saque entra negativo) | `amount` (BigInt), `txHash` (único) |
 
 Os gastos da Family já guardam o autor (`addedByCompanyId`); falta levar o mesmo campo para
 `Deposit` e `RampOrder` (ver [decisões de produto](#-decisões-de-produto)).
