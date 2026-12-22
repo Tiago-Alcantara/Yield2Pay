@@ -52,6 +52,9 @@ const SKIP = process.env.RUN_INTEGRATION !== '1';
         vaultAddress: process.env.VAULT_ADDRESS ?? '',
         usdcAddress: process.env.USDC_ADDRESS ?? '',
         stellarNetwork: 'testnet' as const,
+        sorobanRpcUrl:
+          process.env.SOROBAN_RPC_URL ?? 'https://soroban-testnet.stellar.org',
+        feeSponsorSecretKey: process.env.FEE_SPONSOR_SECRET_KEY ?? '',
       } as any;
 
       const sdk = new DefindexSDK({
@@ -88,11 +91,31 @@ const SKIP = process.env.RUN_INTEGRATION !== '1';
         _recorded: recorded,
       };
 
+      // builtTx stub: registro em memória, com a mesma regra do serviço real.
+      const built = new Set<string>();
+      const builtTxStub = {
+        remember: async (_u: string, _k: string, xdr: string) => {
+          const { hash } = stellarSvc.hashForSigning(xdr);
+          built.add(hash.slice(2));
+          return hash;
+        },
+        claim: async (_u: string, _k: string, xdr: string) => {
+          const hash = stellarSvc.parseInner(xdr).hash().toString('hex');
+          if (!built.delete(hash)) throw new Error('not built here');
+          return hash;
+        },
+        release: async (hash: string) => {
+          built.add(hash);
+        },
+      };
+
       depositSvc = new DepositService(
         vaultSvc as any,
         stellarSvc as any,
         ledgerSvcStub as any,
         walletSvcStub as any,
+        builtTxStub as any,
+        cfg,
       );
     });
 

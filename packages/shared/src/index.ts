@@ -1,6 +1,7 @@
 export interface RegisterWalletDto { stellarAddress: string; }
 export interface BuildTxResponse { xdr: string; hash: string; }
-export interface SubmitTxDto { xdr: string; signatureHex: string; stellarAddress: string; amount: string; }
+/** `amount` é só informativo: o servidor grava o valor que a rede registrou. */
+export interface SubmitTxDto { xdr: string; signatureHex: string; stellarAddress: string; amount?: string; }
 export interface SubmitTxResponse { txHash: string; }
 export interface SpendableView { vaultValue: string; principal: string; spendable: string; apyPercent: string; }
 
